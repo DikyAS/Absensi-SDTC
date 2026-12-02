@@ -62,6 +62,10 @@ Hasil build diuji otomatis dengan `AbsensiGuru.exe --uji`.
 > Catatan jujur: proyek ini dibangun dan diuji di Linux. Skrip pengemasan Windows (PyInstaller, Inno Setup, GitHub Actions) belum pernah dijalankan.
 > Jika langkah build gagal, kirim pesan galatnya agar bisa diperbaiki.
 
+## Memperbarui aplikasi
+
+Data ada di `Dokumen\\AbsensiGuru`, terpisah dari program, jadi memasang versi baru tidak menghapusnya. Alur lengkap, pengaman data, dan cara kembali ke versi lama ada di **`BUILD_EXE.md`** (bagian *Memperbarui aplikasi di kemudian hari*).
+
 ## Pengujian (pengembang)
 
 ```

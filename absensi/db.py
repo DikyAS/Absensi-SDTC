@@ -8,6 +8,11 @@ SKEMA_VERSI = 1
 APP_ID = 0x41425347                    # penanda "ABSG": berkas database ini milik Absensi Guru
 TABEL_KITA = {"pengaturan", "guru", "jadwal_versi", "cuti", "libur", "libur_semester", "absensi", "log"}
 
+MIGRASI = {}      # {versi_tujuan: fungsi(con)}; contoh nanti: {2: lambda c: c.execute("ALTER TABLE guru ADD COLUMN foto TEXT")}
+
+class DatabaseLebihBaru(Exception):
+    """Data dibuat oleh versi aplikasi yang lebih baru daripada yang sedang dijalankan. Tidak pernah diubah."""
+
 class DatabaseAsing(Exception):
     """Berkas database ada tetapi bukan milik Absensi Guru (mis. dibuat program lain). Tidak pernah diubah."""
 
@@ -45,6 +50,9 @@ class DB:
         if periksa_berkas(c) == "asing":
             c.close(); raise DatabaseAsing(f"Berkas {self.path} bukan milik Absensi Guru (dibuat program lain) dan tidak diubah.")
         v = c.execute("PRAGMA user_version").fetchone()[0]
+        if v > SKEMA_VERSI:
+            c.close(); raise DatabaseLebihBaru(f"Data ini dibuat oleh versi Absensi Guru yang lebih baru (skema {v}, program ini skema {SKEMA_VERSI}). Perbarui aplikasi ke versi terbaru. Data tidak diubah.")
+        baru = v < 1
         if v < 1:
             c.executescript("""
             CREATE TABLE IF NOT EXISTS pengaturan(kunci TEXT PRIMARY KEY, nilai TEXT);
@@ -60,7 +68,16 @@ class DB:
             CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, waktu TEXT, pengguna TEXT, aksi TEXT, ringkasan TEXT);
             """)
             for k, val in DEFAULT_P.items(): c.execute("INSERT OR IGNORE INTO pengaturan VALUES(?,?)", (k, val))
-            c.execute(f"PRAGMA application_id={APP_ID}"); c.execute(f"PRAGMA user_version={SKEMA_VERSI}"); c.commit()
+            c.execute(f"PRAGMA application_id={APP_ID}"); c.execute("PRAGMA user_version=1"); c.commit(); v = 1
+        while v < SKEMA_VERSI:                                   # pembaruan skema bertahap, selalu didahului backup pengaman
+            tujuan = v + 1
+            if tujuan not in MIGRASI: raise RuntimeError(f"Migrasi ke skema {tujuan} belum tersedia pada program ini.")
+            if not baru: self._cadangan_sebelum_migrasi(tujuan)
+            MIGRASI[tujuan](c); c.execute(f"PRAGMA user_version={tujuan}"); c.commit(); v = tujuan
+
+    def _cadangan_sebelum_migrasi(self, tujuan):
+        folder = os.path.join(os.path.dirname(os.path.abspath(self.path)), "Backup Absensi Guru"); os.makedirs(folder, exist_ok=True)
+        dst = sqlite3.connect(os.path.join(folder, f"absensiguru-{datetime.now().strftime('%Y%m%d-%H%M%S')}-sebelum-migrasi-v{tujuan}.db")); self.con.backup(dst); dst.close()
 
     def _ubah(self): self._snap = None
 

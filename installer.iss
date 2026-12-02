@@ -1,6 +1,7 @@
 ; Skrip Inno Setup: membuat installer\AbsensiGuru-Setup.exe dari folder dist\AbsensiGuru (jalankan bangun_windows.bat lebih dulu).
 ; Bahasa penginstal memakai bawaan Inno Setup (Inggris); bahasa Indonesia tidak termasuk instalasi bawaan.
 [Setup]
+AppId=AbsensiGuru-Desktop
 AppName=Absensi Guru
 AppVersion=1.0.0
 DefaultDirName={autopf}\Absensi Guru
