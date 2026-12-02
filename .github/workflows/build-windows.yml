@@ -1,0 +1,38 @@
+name: Bangun aplikasi Windows
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pasang dependensi
+        run: python -m pip install -r requirements-build.txt
+      - name: Jalankan tes logika dan operasi
+        run: python -m unittest tests.test_logic_golden tests.test_actions tests.test_import_real tests.test_db_asing
+      - name: Bangun dengan PyInstaller
+        run: python -m PyInstaller --noconfirm --clean --windowed --name AbsensiGuru --add-data "absensi\static;absensi\static" --collect-data reportlab jalankan_absensi.py
+      - name: Uji AbsensiGuru.exe hasil build
+        shell: pwsh
+        run: |
+          Remove-Item "$env:TEMP\absensi_uji.txt" -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "dist\AbsensiGuru\AbsensiGuru.exe" -ArgumentList "--uji" -Wait -PassThru
+          if (Test-Path "$env:TEMP\absensi_uji.txt") { Get-Content "$env:TEMP\absensi_uji.txt" } else { Write-Host "Tidak ada berkas hasil uji" }
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Bangun installer (Inno Setup)
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+      - name: Buat zip portabel
+        run: Compress-Archive -Path dist\AbsensiGuru\* -DestinationPath AbsensiGuru-portabel.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AbsensiGuru-windows
+          path: |
+            installer\AbsensiGuru-Setup.exe
+            AbsensiGuru-portabel.zip
