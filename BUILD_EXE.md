@@ -32,31 +32,40 @@ Bila hasilnya tanda silang merah, buka langkah yang merah dan salin pesannya.
 - Data tetap disimpan di `Dokumen\AbsensiGuru` (tidak di folder program), jadi memperbarui program tidak menghapus data.
 - Aplikasi memeriksa dirinya: `AbsensiGuru.exe --uji` menjalankan uji cepat (server, tampilan, PDF, Excel) dan menulis hasilnya ke `%TEMP%\absensi_uji.txt`.
 
-## Memperbarui aplikasi di kemudian hari
+## Memperbarui aplikasi di kemudian hari (pembaru bawaan)
 
 **Prinsip utama:** data tersimpan di `Dokumen\AbsensiGuru`, **bukan** di folder program. Memasang versi baru tidak menghapus data.
 
-### Langkah untuk admin (membuat versi baru)
-1. Terapkan perubahan kode. Di GitHub: **Add file -> Upload files** dan tarik berkas yang berubah (nama sama = menimpa), atau buka berkasnya dan klik ikon pensil untuk mengedit. Lalu **Commit changes**.
-2. Naikkan nomor versi: `VERSION` di `absensi/__init__.py` (mis. `1.1.0`) dan `AppVersion` di `installer.iss`.
-3. Buka **Actions -> Bangun aplikasi Windows -> Run workflow**. (Alternatif: buat *tag* bernama `v1.1.0`; build berjalan otomatis.)
-4. Unduh hasil dari **Artifacts**. Simpan juga installer versi lama, untuk berjaga-jaga.
+Aplikasi punya menu **Pembaruan**. Aplikasi memeriksa **Rilis GitHub** repositori Anda, mengunduh pemasang, memverifikasinya dengan checksum SHA256, membuat backup, lalu memasang dan membuka dirinya lagi.
 
-### Langkah untuk pengguna komputer (memasang versi baru)
-1. Tutup aplikasi lewat **Keluar dari aplikasi**. Buka dulu **Backup & Hapus -> Backup sekarang** bila ingin ekstra aman, dan salin folder `Backup Absensi Guru` ke flashdisk.
-2. Jalankan `AbsensiGuru-Setup.exe` yang baru. Installer menimpa versi lama di tempat yang sama. (Zip portabel: ekstrak ke folder baru atau timpa folder lama.)
-3. Buka aplikasinya. Nomor versi tampil di kiri bawah menu. Periksa beberapa data seperti biasa.
+### Satu kali: syarat awal
+1. Repositori GitHub harus **publik** (agar rilis bisa diunduh tanpa kata sandi). Pastikan hanya berisi kode dan data contoh (dummy), **tidak ada data guru sebenarnya**.
+2. Versi yang memiliki menu Pembaruan (1.1.0 ke atas) harus dipasang **sekali secara manual**. Versi lama (1.0.0) belum punya pembaru.
+3. Di aplikasi: menu **Pembaruan**, isi **Repositori pembaruan** dengan `pemilik/nama-repo` (contoh `sekolah/absensi-guru`), klik **Simpan**. Opsional: centang periksa otomatis saat aplikasi dibuka.
 
-### Pengaman data saat pembaruan
-- Aplikasi membuat backup otomatis setiap kali dibuka dan ditutup.
-- Bila versi baru perlu mengubah **struktur database**, aplikasi lebih dulu membuat backup khusus `absensiguru-...-sebelum-migrasi-vN.db` di folder `Backup Absensi Guru`, baru kemudian mengubah data.
-- Bila data dibuat oleh versi yang **lebih baru** daripada program yang dibuka, program menolak membukanya dan meminta diperbarui, tanpa mengubah data sedikit pun.
-- **Kembali ke versi lama:** pasang installer lama. Jika versi baru sudah mengubah struktur data, pulihkan backup `sebelum-migrasi` lewat **Backup & Hapus -> Pulihkan** (data yang diinput setelah pembaruan tidak ikut, jadi lakukan hanya bila perlu).
+### Membuat versi baru (admin)
+1. Terapkan perubahan kode di GitHub (**Add file -> Upload files**, nama sama = menimpa, atau ikon pensil untuk mengedit), lalu **Commit changes**.
+2. Buka **Actions -> Bangun aplikasi Windows -> Run workflow**. Pada kotak **versi** ketik nomor baru, misalnya `v1.1.1`, lalu **Run workflow**. (Nomor versi di dalam program disamakan otomatis dengan nomor ini. Kosongkan kotak itu bila hanya ingin menguji build tanpa rilis.)
+3. Setelah tanda centang hijau, buka tab **Releases** di repositori: rilis baru berisi `AbsensiGuru-Setup.exe`, `AbsensiGuru-portabel.zip`, dan `SHA256SUMS.txt`. Anda bisa menulis catatan perubahan di halaman rilis; catatan itu tampil di aplikasi.
+
+### Memasang di komputer pengguna
+1. Buka menu **Pembaruan**, klik **Periksa pembaruan**. Bila ada versi lebih baru, tampil nomor versi dan catatannya.
+2. Klik **Unduh dan pasang**. Aplikasi membuat backup, mengunduh dan memverifikasi berkas, menutup diri, memasang versi baru, lalu terbuka lagi sendiri. Windows mungkin meminta izin (UAC); klik **Yes**.
+3. Cek nomor versi di kiri bawah menu.
+
+Aplikasi yang dijalankan dari **zip portabel** atau **kode Python** tidak dapat memasang dirinya sendiri; aplikasi hanya mengunduh dan memverifikasi berkasnya, lalu Anda mengekstrak dan menimpa folder program secara manual.
+
+### Pengaman
+- Aplikasi hanya menghubungi GitHub saat Anda menekan **Periksa pembaruan** (atau bila Anda mengaktifkan pemeriksaan saat dibuka). **Tidak ada data guru yang dikirim.**
+- Hanya alamat github.com dan layanan unduhan GitHub yang dipercaya. Berkas yang tidak cocok dengan checksum ditolak dan dihapus; versi Anda tidak berubah.
+- Backup `...-sebelum-pembaruan.db` dibuat sebelum memasang. Bila versi baru mengubah **struktur database**, dibuat juga `...-sebelum-migrasi-vN.db` sebelum data diubah.
+- Data yang dibuat versi **lebih baru** tidak dibuka oleh program yang lebih lama (ditolak tanpa mengubah data).
+- **Kembali ke versi lama:** pasang `AbsensiGuru-Setup.exe` versi lama dari halaman Releases. Jika struktur data sudah berubah, pulihkan backup `sebelum-migrasi` lewat **Backup & Hapus -> Pulihkan** (data yang diinput sesudah pembaruan tidak ikut).
 
 ### Catatan
-- Aplikasi **tidak memeriksa pembaruan sendiri** (sengaja offline); pembaruan dipasang manual.
-- Kerangka pembaruan struktur data sudah diuji dengan migrasi simulasi. Versi 1.0.0 belum punya perubahan struktur nyata, sehingga jalur ini baru teruji penuh saat ada pembaruan yang benar-benar mengubah struktur.
-- Untuk meminta perubahan, sampaikan kebutuhannya; hasilnya berupa berkas kode yang diubah (beserta tes) yang tinggal Anda unggah ke GitHub lalu dibangun lewat langkah di atas.
+- Pembaru dan pemasangan senyap diuji dengan GitHub tiruan di komputer lokal (periksa, unduh, checksum, penolakan alamat asing, dan alur di aplikasi). **Pemasangan senyap Inno Setup dan pembukaan ulang aplikasi belum pernah dijalankan di Windows**; kemungkinan perlu penyesuaian kecil pada percobaan pertama.
+- Kerangka pembaruan struktur data diuji dengan migrasi simulasi. Versi saat ini belum punya perubahan struktur nyata.
+- Untuk meminta perubahan, sampaikan kebutuhannya; hasilnya berupa berkas kode yang diubah (beserta tes) yang tinggal Anda unggah lalu bangun lewat langkah di atas.
 
 ## Jujur soal status
 

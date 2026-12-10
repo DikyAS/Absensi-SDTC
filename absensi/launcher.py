@@ -2,6 +2,7 @@
 import os, shutil, subprocess, sys, threading, time, webbrowser
 from datetime import date
 from .db import DB, DatabaseAsing
+from . import pembaruan
 from .web import buat_server
 
 def folder_data():
@@ -32,6 +33,16 @@ def buka_db(folder):
             except DatabaseAsing: print(f"Catatan: {nama} di folder itu milik program lain, jadi dilewati dan tidak diubah.")
     return DB(os.path.join(folder, "absensi_guru.db"))
 
+def _periksa_otomatis(app):
+    """Hanya bila pengguna mengaktifkannya di menu Pembaruan. Galat jaringan diabaikan tanpa suara."""
+    time.sleep(4)
+    try:
+        p = app.db.pengaturan()
+        if p.get("pembaruan_otomatis") == "1" and pembaruan.repo_valid(p.get("repo_pembaruan")):
+            info = pembaruan.periksa(p["repo_pembaruan"])
+            if info["ada"]: app.pembaruan = {"versi": info["versi"]}
+    except Exception: pass
+
 def _amankan_keluaran(folder):
     """Aplikasi tanpa konsol (PyInstaller --windowed) tidak punya stdout/stderr; arahkan galat ke galat.log agar mudah ditelusuri."""
     if getattr(sys, "frozen", False) or sys.stderr is None:
@@ -43,7 +54,7 @@ def jalankan(tanpa_jendela=False, port=0, peramban=False):
     folder = folder_data(); os.makedirs(folder, exist_ok=True); _amankan_keluaran(folder); db = buka_db(folder)
     if db.gurus() or db.absensi_semua(): db.backup("otomatis-buka")
     srv, app = buat_server(db, port); url = f"http://127.0.0.1:{srv.server_address[1]}/"
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=srv.serve_forever, daemon=True).start(); threading.Thread(target=_periksa_otomatis, args=(app,), daemon=True).start()
     print(f"Absensi Guru berjalan di {url}\nData: {folder}\nTutup jendela aplikasi (atau menu 'Keluar dari aplikasi') untuk menghentikan.")
     mode_app = False
     if not tanpa_jendela: mode_app = buka_jendela(url, peramban)
@@ -62,6 +73,9 @@ def jalankan(tanpa_jendela=False, port=0, peramban=False):
         if db.gurus() or db.absensi_semua(): db.backup("otomatis-tutup")
     finally:
         srv.shutdown(); db.tutup()
+        for aksi in app.setelah_keluar:                              # mis. menjalankan pemasang pembaruan setelah data ditutup rapi
+            try: aksi()
+            except Exception: import traceback; traceback.print_exc()
 
 
 def uji_mandiri():

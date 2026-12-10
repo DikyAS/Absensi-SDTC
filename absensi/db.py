@@ -26,7 +26,7 @@ def periksa_berkas(con):
 KOLOM_GURU = ["id", "nama", "jabatan", "nip", "nik", "jk", "tempat_lahir", "tgl_lahir", "status", "mapel", "tgl_mulai", "email", "hp", "alamat",
               "kontak_darurat", "hp_darurat", "catatan"]
 DEFAULT_P = {"jam_masuk": "07:30", "jam_pulang": "15:00", "toleransi_telat": "0", "tanggal_mulai_pakai": "", "instansi": "", "alamat": "", "kota": "",
-             "penandatangan": "", "jabatan_ttd": "", "nip_ttd": "", "folder_backup": ""}
+             "penandatangan": "", "jabatan_ttd": "", "nip_ttd": "", "folder_backup": "", "repo_pembaruan": "", "pembaruan_otomatis": "0"}
 
 class DB:
     def __init__(self, path):

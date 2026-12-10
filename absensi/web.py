@@ -4,13 +4,13 @@ import html, json, os, re, secrets, tempfile, threading, time
 from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
-from . import VERSION, actions as A, charts, importer, logic as L, reports
+from . import VERSION, actions as A, charts, importer, logic as L, pembaruan, reports
 
 esc = html.escape
 STATIC = os.path.abspath(os.path.join(os.path.dirname(__file__), "static"))
 MENU = [("input", "Input Harian"), ("lihat", "Lihat Harian"), ("profil", "Profil Guru"), ("dashboard", "Dashboard"), ("rekap", "Rekap Bulanan"), ("tahunan", "Rekap Tahunan"), ("-", ""),
         ("guru", "Data Guru"), ("jadwal", "Jadwal"), ("cuti", "Cuti"), ("libur", "Libur"), ("pengaturan", "Pengaturan"), ("-", ""),
-        ("laporan", "Laporan PDF"), ("backup", "Backup & Hapus"), ("impor", "Impor"), ("log", "Log aktivitas")]
+        ("laporan", "Laporan PDF"), ("backup", "Backup & Hapus"), ("impor", "Impor"), ("pembaruan", "Pembaruan"), ("log", "Log aktivitas")]
 
 def pct(p): return "" if p is None else f"{p * 100:.1f}%".replace(".", ",")
 def kelas_status(s):
@@ -27,7 +27,7 @@ def kelas_status(s):
 
 class Aplikasi:
     def __init__(self, db):
-        self.db = db; self.token = secrets.token_urlsafe(16); self.ping = None; self.dibuka = time.time(); self.berhenti = threading.Event()
+        self.db = db; self.token = secrets.token_urlsafe(16); self.ping = None; self.dibuka = time.time(); self.berhenti = threading.Event(); self.pembaruan = None; self.setelah_keluar = []
 
 class Halaman(Exception):
     def __init__(self, status=404, pesan="Halaman tidak ditemukan"): self.status, self.pesan = status, pesan
@@ -36,9 +36,10 @@ class Halaman(Exception):
 def kerangka(app, aktif, judul, isi, skrip=""):
     nav = "".join('<div class="sep"></div>' if k == "-" else f'<a href="/{k}" class="{"aktif" if k == aktif else ""}">{esc(n)}</a>' for k, n in MENU)
     nama = esc(app.db.pengaturan().get("instansi") or "Absensi Guru")
+    banner = (f'<div class="sep"></div><a href="/pembaruan" style="background:#f0b429;color:#1b1f27;font-weight:600">Pembaruan tersedia: v{esc(app.pembaruan["versi"])}</a>' if app.pembaruan else "")
     return (f'<!doctype html><html lang="id"><head><meta charset="utf-8"><title>{esc(judul)} - Absensi Guru</title><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<meta name="token" content="{app.token}"><link rel="icon" href="data:,"><link rel="stylesheet" href="/static/app.css"></head><body><nav><h1>Absensi Guru<br><small style="font-weight:400;font-size:12px;color:#b8c9e6">{nama}</small></h1>{nav}'
-            f'<div class="sep"></div><a href="#" id="keluar">Keluar dari aplikasi</a><div style="padding:8px 16px;font-size:11px;color:#9fb3d6">versi {VERSION}</div></nav>'
+            f'{banner}<div class="sep"></div><a href="#" id="keluar">Keluar dari aplikasi</a><div style="padding:8px 16px;font-size:11px;color:#9fb3d6">versi {VERSION}</div></nav>'
             f'<main><h2>{esc(judul)}</h2>{isi}</main><script src="/static/app.js"></script>{skrip}'
             '<script>document.getElementById("keluar").onclick=async e=>{e.preventDefault();if(await tanya("Keluar","Tutup aplikasi? Backup otomatis akan dibuat.","Keluar")){await kirim("/api/keluar");document.body.innerHTML="<p style=\\"padding:40px;font-size:18px\\">Aplikasi sudah ditutup. Anda boleh menutup jendela ini.</p>";}}</script></body></html>')
 
@@ -295,6 +296,31 @@ document.getElementById('bl').onclick=async()=>{const f=document.getElementById(
 </script>"""
     return "Impor", isi, skrip
 
+
+def h_pembaruan(app, q):
+    p = app.db.pengaturan(); jenis = pembaruan.jenis_pemasangan(); nama = {"terpasang": "Terpasang (lewat installer): dapat diperbarui otomatis", "portabel": "Portabel (dari zip): berkas pembaruan diunduh, pemasangan manual", "sumber": "Dijalankan dari kode Python: berkas pembaruan diunduh, pemasangan manual"}[jenis]
+    isi = (f'<p class="sub">Aplikasi memeriksa Rilis GitHub repositori Anda <b>hanya saat Anda menekan tombol</b> (atau saat dibuka, bila Anda mengaktifkannya). Tidak ada data guru yang dikirim. Berkas unduhan diverifikasi dengan checksum SHA256, dan backup dibuat sebelum memasang.</p>'
+           f'<table style="max-width:760px"><tbody><tr><td><b>Versi saat ini</b></td><td>{esc(VERSION)}</td></tr><tr><td><b>Jenis pemasangan</b></td><td>{esc(nama)}</td></tr></tbody></table>'
+           f'<h3>Pengaturan</h3><form class="form" id="f"><label>Repositori pembaruan</label><div><input type="text" name="repo" value="{esc(p.get("repo_pembaruan", ""))}" placeholder="pemilik/nama-repo, mis. sekolah/absensi-guru" style="width:100%"><div class="kecil-t">Alamat repositori GitHub tempat rilis dipublikasikan (harus publik).</div></div>'
+           f'<label>Periksa saat dibuka</label><div><label><input type="checkbox" name="otomatis" {"checked" if p.get("pembaruan_otomatis") == "1" else ""}> Periksa pembaruan otomatis setiap aplikasi dibuka (membutuhkan internet)</label></div></form>'
+           '<div class="bar"><button class="abu" id="b-simpan">Simpan</button><button id="b-periksa">Periksa pembaruan</button></div><div id="hasil"></div>')
+    skrip = """<script>
+async function simpan(){const f=document.getElementById('f');const r=await kirim('/api/pembaruan_simpan',{repo:f.querySelector('[name=repo]').value,otomatis:f.querySelector('[name=otomatis]').checked});if(!r.ok){await info('Belum bisa disimpan',r.error);return false;}return true;}
+document.getElementById('b-simpan').onclick=async()=>{if(await simpan())await info('Tersimpan','Pengaturan pembaruan disimpan.');};
+document.getElementById('b-periksa').onclick=async()=>{if(!(await simpan()))return;const box=document.getElementById('hasil');box.textContent='Memeriksa...';const r=await kirim('/api/pembaruan_periksa',{});box.textContent='';
+ if(!r.ok){const d=document.createElement('div');d.className='galat';d.textContent=r.error;box.appendChild(d);return;}
+ const d=document.createElement('div');d.className=r.ada?'peringatan':'info';d.textContent=r.ada?('Versi '+r.versi+' tersedia'+(r.tanggal?' (dirilis '+r.tanggal+')':'')+'. Anda memakai versi '+r.sekarang+'.'):('Anda sudah memakai versi terbaru ('+r.sekarang+').');box.appendChild(d);
+ if(r.ada){if(r.catatan){const h=document.createElement('h3');h.textContent='Yang baru';box.appendChild(h);const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.textContent=r.catatan;box.appendChild(pre);}
+  const b=document.createElement('button');b.textContent='Unduh dan pasang versi '+r.versi;b.onclick=pasang;box.appendChild(b);}};
+async function pasang(){if(!(await tanya('Pasang pembaruan','Backup dibuat otomatis lebih dulu.\\nBerkas pembaruan diunduh dan diverifikasi.\\n'+(JENIS==='terpasang'?'Aplikasi lalu menutup, memasang versi baru, dan terbuka lagi sendiri (Windows dapat meminta izin).':'Karena aplikasi ini tidak dipasang lewat installer, berkas hanya diunduh; pemasangan dilakukan manual.')+'\\nLanjutkan?','Pasang')))return;
+ const box=document.getElementById('hasil');box.textContent='Mengunduh... mohon tunggu.';const r=await kirim('/api/pembaruan_pasang',{});box.textContent='';
+ if(!r.ok){await info('Pembaruan dibatalkan',r.error);return;}
+ if(r.mode==='otomatis'){document.body.innerHTML='<p style="padding:40px;font-size:18px">Memasang versi '+r.versi+'... Aplikasi akan terbuka lagi sendiri setelah selesai.</p>';}
+ else{await info('Berkas siap','Versi '+r.versi+' diunduh dan terverifikasi:\\n'+r.berkas+'\\n\\nTutup aplikasi, ekstrak zip itu, lalu timpa folder program lama. Data Anda aman di Dokumen\\\\AbsensiGuru.');}}
+</script>"""
+    skrip = f'<script>const JENIS="{jenis}";</script>' + skrip
+    return "Pembaruan", isi, skrip
+
 def h_log(app, q):
     baris = "".join(f'<tr><td>{esc(r["waktu"])}</td><td>{esc(r["pengguna"])}</td><td>{esc(r["aksi"])}</td><td>{esc(r["ringkasan"])}</td></tr>' for r in app.db.log_terbaru())
     return "Log aktivitas", f'<table><thead><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Ringkasan</th></tr></thead><tbody>{baris or "<tr><td colspan=4>Belum ada aktivitas.</td></tr>"}</tbody></table>', ""
@@ -389,6 +415,34 @@ def api_pulihkan(app, b, raw=None):
     try: p = app.db.pulihkan(b.get("berkas", ""))
     except (FileNotFoundError, ValueError) as e: return {"ok": False, "error": str(e)}
     app.db.catat("pulihkan", b.get("berkas", "")); return {"ok": True, "pengaman": p}
+
+def api_pembaruan_simpan(app, b, raw=None):
+    repo = (b.get("repo") or "").strip()
+    if repo and not pembaruan.repo_valid(repo): return {"ok": False, "error": "Nama repositori harus berbentuk pemilik/nama-repo, contoh: sekolah/absensi-guru."}
+    app.db.set_pengaturan({"repo_pembaruan": repo, "pembaruan_otomatis": "1" if b.get("otomatis") else "0"}); return {"ok": True}
+
+def api_pembaruan_periksa(app, b, raw=None):
+    repo = app.db.pengaturan().get("repo_pembaruan", "")
+    if not repo: return {"ok": False, "error": "Isi dulu nama repositori pembaruan (pemilik/nama-repo)."}
+    try: info = pembaruan.periksa(repo)
+    except pembaruan.PembaruanError as e: return {"ok": False, "error": str(e)}
+    app.pembaruan = {"versi": info["versi"]} if info["ada"] else None
+    return {"ok": True, "ada": info["ada"], "versi": info["versi"], "sekarang": VERSION, "catatan": info["catatan"][:2000], "tanggal": info["tanggal"]}
+
+def api_pembaruan_pasang(app, b, raw=None):
+    repo = app.db.pengaturan().get("repo_pembaruan", "")
+    try:
+        info = pembaruan.periksa(repo)
+        if not info["ada"]: return {"ok": False, "error": "Anda sudah memakai versi terbaru."}
+        jenis = pembaruan.jenis_pemasangan(); folder = os.path.join(os.path.dirname(os.path.abspath(app.db.path)), "Unduhan Pembaruan")
+        path = pembaruan.siapkan_pemasangan(info["rilis"], jenis, folder)
+    except pembaruan.PembaruanError as e: return {"ok": False, "error": str(e)}
+    app.db.backup("sebelum-pembaruan"); app.db.catat("pembaruan", f"v{info['versi']} diunduh dan diverifikasi ({jenis})")
+    if jenis == "terpasang":
+        app.setelah_keluar.append(lambda: pembaruan.jalankan_terpisah(pembaruan.perintah_pemasang(path))); app.berhenti.set()
+        return {"ok": True, "mode": "otomatis", "versi": info["versi"]}
+    return {"ok": True, "mode": "manual", "berkas": path, "folder": folder, "versi": info["versi"], "jenis": jenis}
+
 def api_keluar(app, b, raw=None): app.berhenti.set(); return {"ok": True}
 
 def api_impor_massal(app, b, raw=None, nama="", q=None):
@@ -404,7 +458,7 @@ def api_impor_lama(app, b, raw=None, nama="", q=None):
 
 # ------------------------------------------------------------------ HTTP
 HALAMAN = {"input": h_input, "lihat": h_lihat, "profil": h_profil, "dashboard": h_dashboard, "rekap": h_rekap, "tahunan": h_tahunan, "guru": h_guru, "jadwal": h_jadwal, "cuti": h_cuti,
-           "libur": h_libur, "pengaturan": h_pengaturan, "laporan": h_laporan, "backup": h_backup, "impor": h_impor, "log": h_log}
+           "libur": h_libur, "pengaturan": h_pengaturan, "laporan": h_laporan, "backup": h_backup, "impor": h_impor, "pembaruan": h_pembaruan, "log": h_log}
 UNGGAH = {"impor_massal": api_impor_massal, "impor_lama": api_impor_lama}
 
 class Handler(BaseHTTPRequestHandler):

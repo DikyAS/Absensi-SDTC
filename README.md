@@ -1,6 +1,6 @@
 # Absensi Guru - versi desktop
 
-Aplikasi absensi guru yang berjalan **offline** di komputer Windows. Petugas hanya mencatat jam datang/pulang atau alasan tidak hadir;
+Aplikasi absensi guru untuk komputer Windows yang berjalan **tanpa internet** (internet hanya dipakai bila Anda menekan *Periksa pembaruan*). Petugas hanya mencatat jam datang/pulang atau alasan tidak hadir;
 aplikasi menghitung sendiri telat, pulang awal, izin, sakit, cuti, dan alpa, lalu menampilkan rekap bulanan dan tahunan, dashboard,
 dan laporan PDF satu halaman (tanda tangan selalu ikut). Aturan hitungnya **sama persis** dengan versi Google Spreadsheet.
 
@@ -40,7 +40,7 @@ Anda juga bisa memakai menu **Keluar dari aplikasi** di kiri bawah.
 
 - Data ada di **Dokumen\AbsensiGuru\absensi_guru.db** (satu berkas). Backup otomatis di **Dokumen\AbsensiGuru\Backup Absensi Guru** saat program dibuka dan ditutup (30 terbaru).
 - Menu **Backup & Hapus**: backup sekarang, pulihkan, ekspor CSV, dan hapus data per rentang tanggal (selalu membuat backup dulu; lebih dari 100 baris wajib mengetik HAPUS).
-- Berkas backup, CSV, dan ekspor memuat **data pribadi guru**; simpan dengan hati-hati. Aplikasi tidak memakai internet.
+- Berkas backup, CSV, dan ekspor memuat **data pribadi guru**; simpan dengan hati-hati. Aplikasi tidak memakai internet, kecuali menu Pembaruan (hanya saat Anda menekan Periksa pembaruan atau mengaktifkannya).
 - Satu komputer saja. Jangan membuka berkas `absensi.db` dari beberapa komputer lewat folder jaringan secara bersamaan.
 
 ## Pemecahan masalah
@@ -64,7 +64,7 @@ Hasil build diuji otomatis dengan `AbsensiGuru.exe --uji`.
 
 ## Memperbarui aplikasi
 
-Data ada di `Dokumen\\AbsensiGuru`, terpisah dari program, jadi memasang versi baru tidak menghapusnya. Alur lengkap, pengaman data, dan cara kembali ke versi lama ada di **`BUILD_EXE.md`** (bagian *Memperbarui aplikasi di kemudian hari*).
+Menu **Pembaruan** memeriksa Rilis GitHub repositori Anda (hanya saat Anda menekan tombol atau bila diaktifkan saat dibuka), mengunduh pemasang, memverifikasi checksum, membuat backup, memasang, dan membuka aplikasi lagi. Tidak ada data guru yang dikirim. Data ada di `Dokumen\\AbsensiGuru`, terpisah dari program. Langkah lengkap membuat rilis dan memasang pembaruan ada di **`BUILD_EXE.md`**.
 
 ## Pengujian (pengembang)
 

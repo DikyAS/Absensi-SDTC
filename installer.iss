@@ -3,7 +3,7 @@
 [Setup]
 AppId=AbsensiGuru-Desktop
 AppName=Absensi Guru
-AppVersion=1.0.0
+AppVersion=1.1.0
 DefaultDirName={autopf}\Absensi Guru
 DefaultGroupName=Absensi Guru
 OutputDir=installer
@@ -26,5 +26,6 @@ Name: "{autodesktop}\Absensi Guru"; Filename: "{app}\AbsensiGuru.exe"; Tasks: de
 
 [Run]
 Filename: "{app}\AbsensiGuru.exe"; Description: "Jalankan Absensi Guru"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\AbsensiGuru.exe"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 ; Data pengguna (Dokumen\AbsensiGuru) sengaja TIDAK dihapus saat program dihapus atau diperbarui.
